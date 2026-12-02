@@ -1,3 +1,4 @@
+
 """
 ==========================================
 AI College Assistant
@@ -6,31 +7,30 @@ chatbot.py
 """
 
 from google import genai
+from google.genai import errors
 import os
-from dotenv import load_dotenv
-from google import genai
-
-# New imports
 import json
-import os
+from dotenv import load_dotenv
 
+# Load environment variables
 load_dotenv()
+
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+
 # -----------------------------
 # Gemini Client
 # -----------------------------
+
 client = genai.Client(api_key=GEMINI_API_KEY)
 
 # -----------------------------
 # Load FAQ File
 # -----------------------------
 
-# Find the location of faq.json
-FAQ_PATH = os.path.join("data", "faq.json")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+FAQ_PATH = os.path.join(BASE_DIR, "data", "faq.json")
 
-# Open and read JSON file
-with open(FAQ_PATH, "r") as file:
-
+with open(FAQ_PATH, "r", encoding="utf-8") as file:
     faq_data = json.load(file)
 
 
@@ -40,22 +40,13 @@ with open(FAQ_PATH, "r") as file:
 
 def search_faq(user_message):
 
-    """
-    Checks whether the user's question
-    exists inside the FAQ.
-    """
-
-    # Convert to lowercase
     question = user_message.lower()
 
-    # Check every key
     for key in faq_data:
 
-        if key in question:
-
+        if key.lower() in question:
             return faq_data[key]
 
-    # Nothing found
     return None
 
 
@@ -71,9 +62,7 @@ You are an AI College Assistant.
 Rules:
 
 - Answer politely.
-
 - Help students.
-
 - Keep answers short.
 
 Student Question:
@@ -81,15 +70,48 @@ Student Question:
 {user_message}
 """
 
-    response = client.models.generate_content(
+    try:
 
-        model="gemini-flash-latest",
+        response = client.models.generate_content(
+            model="gemini-flash-latest",
+            contents=prompt
+        )
 
-        contents=prompt
+        if response.text:
+            return response.text
 
-    )
+        return "Sorry, I couldn't generate a response. Please try again."
 
-    return response.text
+    except errors.APIError as e:
+
+        print("Gemini API Error:", e)
+
+        if e.code == 503:
+            return (
+                "Sorry! Our AI service is temporarily experiencing "
+                "high demand. Please try again in a few moments."
+            )
+
+        elif e.code == 429:
+            return (
+                "Sorry! Our AI service has reached its usage limit. "
+                "Please try again later."
+            )
+
+        else:
+            return (
+                "Sorry! I'm unable to process your question right now. "
+                "Please try again later."
+            )
+
+    except Exception as e:
+
+        print("Unexpected Gemini Error:", e)
+
+        return (
+            "Something went wrong while processing your question. "
+            "Please try again."
+        )
 
 
 # -----------------------------
@@ -98,17 +120,13 @@ Student Question:
 
 def get_bot_response(user_message):
 
-    # Step 1
-    # Search FAQ
+    # Step 1: Search FAQ
 
     answer = search_faq(user_message)
 
-    # If found...
-
     if answer:
-
         return answer
 
-    # Otherwise use Gemini
+    # Step 2: Use Gemini if FAQ answer is unavailable
 
     return ask_gemini(user_message)
